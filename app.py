@@ -44,7 +44,7 @@ else:
     inv, lines, problems = ex.process([(f.name, f) for f in files[:MAX_FILES]])
 
 s = dict(ex.summary(inv, problems))
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4 = st.columns([2, 2, 2, 3])
 c1.metric("Invoices read", s["Invoices read"])
 c2.metric("OK", s["OK"])
 c3.metric("Need a check", s["Need a check"] + s["Read by hand"])
