@@ -4,6 +4,8 @@
 
 **🔴 Live demo: [invoice-sst-checker.streamlit.app](https://invoice-sst-checker.streamlit.app)**
 
+**▶ Animated demo, no install: [fatimashiraz05.github.io/invoice-sst-checker](https://fatimashiraz05.github.io/invoice-sst-checker/)** (replay of a real tested run)
+
 Reads supplier invoices (PDF), puts them into one Excel file, and finds mistakes **before the invoice is paid**: wrong sums, wrong Malaysian SST, and the same invoice sent twice.
 
 ![Dashboard](screenshots/dashboard.png)

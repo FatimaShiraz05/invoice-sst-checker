@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice and SST Checker: animated demo</title>
+<meta name="description" content="Animated replay of a tested run: 12 supplier invoices (PDF) read into Excel, with wrong sums, wrong SST and a duplicate invoice found before payment. Fictional invoices.">
+<style>
+  :root{
+    --bg:#f6f8fb; --card:#ffffff; --ink:#1d2733; --muted:#5d6b7a; --line:#e3e8ef;
+    --blue:#2463eb; --blue-soft:#e8efff; --green:#15803d; --green-soft:#e7f6ec;
+    --amber:#a16207; --amber-soft:#fdf3dc; --red:#b42318; --red-soft:#fdecea; --gray-soft:#eef1f5;
+    --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  main{max-width:1120px;margin:0 auto;padding:28px 20px 48px}
+  header h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+  header p{margin:0;color:var(--muted)}
+  .note{display:inline-block;margin-top:10px;background:var(--amber-soft);color:var(--amber);border-radius:999px;padding:3px 12px;font-size:13px}
+  .controls{display:flex;gap:10px;align-items:center;margin:22px 0 16px;flex-wrap:wrap}
+  button{font:inherit;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600}
+  .primary{background:var(--blue);color:#fff}
+  .primary:hover{filter:brightness(1.08)}
+  .secondary{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+  button:disabled{opacity:.5;cursor:default}
+  .status{color:var(--muted);font-size:14px}
+
+  .pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .stage{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;position:relative;border:2px solid transparent;transition:border-color .3s,transform .3s}
+  .stage.active{border-color:var(--blue);transform:translateY(-2px)}
+  .stage.done{border-color:var(--green)}
+  .stage .num{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .stage h3{margin:2px 0 4px;font-size:16px}
+  .stage p{margin:0;color:var(--muted);font-size:13px}
+  .stage .tick{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:13px;opacity:0;transform:scale(.4);transition:all .3s}
+  .stage.done .tick{opacity:1;transform:scale(1)}
+  .stage::after{content:"";position:absolute;left:14px;right:14px;bottom:8px;height:3px;border-radius:3px;background:var(--gray-soft)}
+  .stage .bar{position:absolute;left:14px;bottom:8px;height:3px;border-radius:3px;background:var(--blue);width:0;z-index:1}
+  .stage.active .bar{animation:fill 1.1s linear forwards}
+  .stage.done .bar{width:calc(100% - 28px);background:var(--green)}
+  @keyframes fill{to{width:calc(100% - 28px)}}
+
+  .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
+  .grid>*{min-width:0}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+  .card h2{font-size:16px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+  .card h2 small{font-weight:400;color:var(--muted);font-size:13px}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tbody tr{opacity:0;transform:translateX(-10px);transition:opacity .35s,transform .35s,background .4s}
+  tbody tr.show{opacity:1;transform:none}
+  tbody tr.scan{background:var(--blue-soft)}
+  .file{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);display:block}
+  .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap;opacity:0;transform:scale(.6);transition:all .3s}
+  .pill.show{opacity:1;transform:none}
+  .ok{background:var(--green-soft);color:var(--green)}
+  .check{background:var(--amber-soft);color:var(--amber)}
+  .hand{background:var(--red-soft);color:var(--red)}
+  .why{color:var(--muted);font-size:12.5px;display:block;margin-top:2px;opacity:0;transition:opacity .4s}
+  .why.show{opacity:1}
+
+  .counters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .counter{border-radius:12px;padding:10px;text-align:center}
+  .counter b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+  .counter span{font-size:12px;font-weight:600}
+  .counter.ok{color:var(--green)} .counter.check{color:var(--amber)} .counter.hand{color:var(--red)}
+  .bump{animation:bump .35s}
+  @keyframes bump{50%{transform:scale(1.12)}}
+
+  .total{display:flex;justify-content:space-between;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+  .total span{color:var(--muted);font-size:13px}
+  .total b{font-size:22px;font-variant-numeric:tabular-nums}
+  .maths{border-radius:12px;background:var(--gray-soft);padding:10px 12px;font-size:13px;min-height:64px;margin-bottom:12px}
+  .maths .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .maths .line{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;margin-top:4px}
+  .maths .bad{color:var(--red);font-weight:600}
+  .maths .good{color:var(--green);font-weight:600}
+  .problems{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .problems li{border-left:3px solid var(--amber);background:#fff;border-radius:6px;padding:5px 9px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line);animation:drop .4s ease-out}
+  .problems li.hand{border-left-color:var(--red)}
+  .problems li b{font-weight:600}
+  @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+  .sheets{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+  .sheet{border-radius:8px;padding:3px 10px;font-size:12px;background:var(--gray-soft);color:var(--muted);transition:all .3s}
+  .sheet.on{background:var(--green-soft);color:var(--green);font-weight:600}
+
+  .checks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+  .ck h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .ck h3::before{content:"✓";display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);color:#fff;font-size:12px}
+  .ck ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+  footer{margin-top:22px;color:var(--muted);font-size:13px}
+  footer a{color:var(--blue)}
+
+  @media (max-width:860px){
+    .pipeline{grid-template-columns:repeat(2,1fr)} .grid,.checks{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    main{padding:18px 12px 36px} header h1{font-size:21px}
+    .pipeline{grid-template-columns:1fr 1fr;gap:8px} .stage{padding:10px} .stage p{display:none}
+    .counter b{font-size:22px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Supplier invoices → one Excel file, mistakes found before payment</h1>
+    <p>A Python tool reads PDF invoices, checks every sum and the Malaysian SST, and catches the same invoice sent twice. Press play to watch one run.</p>
+    <span class="note">Replay of a real tested run · 12 fictional invoices with 9 mistakes planted on purpose · not tax advice</span>
+  </header>
+
+  <div class="controls">
+    <button class="primary" id="play">▶ Check the invoices</button>
+    <button class="secondary" id="reset">Reset</button>
+    <span class="status" id="status">Ready. 12 PDF invoices are waiting in the folder.</span>
+  </div>
+
+  <section class="pipeline" aria-label="Steps">
+    <div class="stage" id="s1"><span class="tick">✓</span><div class="num">Step 1</div><h3>Read PDF text</h3><p>pdfplumber, 3 invoice designs</p><div class="bar"></div></div>
+    <div class="stage" id="s2"><span class="tick">✓</span><div class="num">Step 2</div><h3>Find the fields</h3><p>English or Malay labels</p><div class="bar"></div></div>
+    <div class="stage" id="s3"><span class="tick">✓</span><div class="num">Step 3</div><h3>Check the maths</h3><p>Lines, subtotal, SST, total, duplicates</p><div class="bar"></div></div>
+    <div class="stage" id="s4"><span class="tick">✓</span><div class="num">Step 4</div><h3>Excel report</h3><p>Summary, Invoices, Problems, Item Lines</p><div class="bar"></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Invoices <small>samples/*.pdf</small></h2>
+      <table>
+        <thead><tr><th>Supplier</th><th class="num">Total (RM)</th><th>Result</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Check results <small>Invoice_Report.xlsx</small></h2>
+      <div class="counters">
+        <div class="counter ok"><b id="c-ok">0</b><span>OK to pay</span></div>
+        <div class="counter check"><b id="c-check">0</b><span>need a check</span></div>
+        <div class="counter hand"><b id="c-hand">0</b><span>read by hand</span></div>
+      </div>
+      <div class="total"><span>Total of OK invoices</span><b id="okTotal">RM 0.00</b></div>
+      <div class="maths" id="maths"><div class="lbl">Recalculation</div><div class="line">Waiting…</div></div>
+      <ul class="problems" id="problems"></ul>
+      <div class="sheets" id="sheets">
+        <span class="sheet">Summary</span><span class="sheet">Invoices</span><span class="sheet">Problems</span><span class="sheet">Item Lines</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="checks">
+    <div class="card ck"><h3>Tested against known answers</h3><ul>
+      <li>121 fields and 20 item lines read exactly</li>
+      <li>All 9 planted mistakes found, no false alarms</li>
+      <li>Exactly the 4 correct invoices are OK</li></ul></div>
+    <div class="card ck"><h3>Hard cases go to a person</h3><ul>
+      <li>Missing SST line, item line or total</li>
+      <li>Credit note, other currency, unknown wording</li>
+      <li>Damaged PDF or a scan without text</li></ul></div>
+    <div class="card ck"><h3>CI on every push</h3><ul>
+      <li>Ruff lint: no findings</li>
+      <li>check_extractor.py: ALL CHECKS PASSED</li>
+      <li>Money in Decimal, 1 sen rounding allowed</li></ul></div>
+  </section>
+
+  <footer>
+    Code, sample invoices and tests:
+    <a href="https://github.com/FatimaShiraz05/invoice-sst-checker">github.com/FatimaShiraz05/invoice-sst-checker</a>.
+    All suppliers are fictional. For a real job the tool is tested on the client's own invoices first.
+  </footer>
+</main>
+
+<script>
+// Every row below is copied from a real run of extractor.py on samples/ (Invoice_Report.xlsx), not made up for the page.
+const INV = [
+  {file:"01_office_supplies.pdf", sup:"Demo Meranti Office Services", no:"MOS-1041", total:"1,901.88", st:"ok",
+   math:["Lines 1,400.00 + 361.00 = 1,761.00","SST 8% of 1,761.00 = 140.88","1,761.00 + 140.88 = 1,901.88"], p:[]},
+  {file:"02_kitchen_goods.pdf", sup:"Demo Seri Dapur Enterprise", no:"SD/2026/207", total:"1,391.28", st:"ok",
+   math:["Subtotal 1,264.80","SST 10% of 1,264.80 = 126.48","1,264.80 + 126.48 = 1,391.28"], p:[]},
+  {file:"03_catering.pdf", sup:"Demo Nasi Warisan Catering", no:"NWC 0088", total:"1,060.00", st:"ok",
+   math:["Subtotal 1,090.00 − discount 90.00 = 1,000.00","SST 6% of 1,000.00 = 60.00","1,000.00 + 60.00 = 1,060.00"], p:[]},
+  {file:"04_wrong_line_amount.pdf", sup:"Demo Pantai Printing", no:"PP-3310", total:"1,171.80", st:"check",
+   math:["A5 flyers: 8 × 95.00 = 760.00","Invoice says 860.00","Overcharged by RM 108.00 (with SST)"], bad:[1,2],
+   p:["A5 flyers (box): 8 x RM 95.00 is RM 760.00, but the invoice says RM 860.00"]},
+  {file:"05_wrong_sst_amount.pdf", sup:"Demo Seri Dapur Enterprise", no:"SD/2026/219", total:"665.00", st:"check",
+   math:["SST 10% of 580.00 = 58.00","Invoice charges 85.00","Overcharged by RM 27.00"], bad:[1,2],
+   p:["10% of RM 580.00 is RM 58.00, but the invoice charges RM 85.00"]},
+  {file:"06_wrong_total.pdf", sup:"Demo Nasi Warisan Catering", no:"NWC 0093", total:"476.46", st:"check",
+   math:["441.00 + SST 26.46 = 467.46","Total on invoice: 476.46","Overcharged by RM 9.00"], bad:[1,2],
+   p:["Subtotal, discount and SST give RM 467.46, but the total says RM 476.46"]},
+  {file:"07_unusual_sst_rate.pdf", sup:"Demo Kota IT Support", no:"KIT-778", total:"642.00", st:"check",
+   math:["SST rate printed: 7%","Malaysian SST rates: 5%, 6%, 8%, 10%","Sum is right, the rate is not"], bad:[0],
+   p:["7% is not a Malaysian SST rate (5%, 6%, 8% or 10%)"]},
+  {file:"08_sst_without_number.pdf", sup:"Demo Warna Cat & Hardware", no:"WCH/551", total:"672.54", st:"check",
+   math:["SST 10% of 611.40 = 61.14","SST registration number: not found"], bad:[1],
+   p:["SST is charged, but no SST registration number was found"]},
+  {file:"09_same_invoice_again.pdf", sup:"Demo Meranti Office Services", no:"MOS-1041", total:"1,901.88", st:"check",
+   math:["Supplier + invoice no. MOS-1041","Already seen in 01_office_supplies.pdf","Do not pay twice"], bad:[1,2],
+   p:["Same supplier and invoice number as 01_office_supplies.pdf. Do not pay twice."]},
+  {file:"10_small_shop_no_sst.pdf", sup:"Demo Kedai Bunga Melur", no:"KBM 0012", total:"295.00", st:"ok",
+   math:["No SST charged, no SST number needed","Lines add up to 295.00","Total 295.00"], p:[]},
+  {file:"11_wrong_subtotal_and_due_date.pdf", sup:"Demo Pantai Printing", no:"PP-3342", total:"961.20", st:"check",
+   math:["Lines add up to 870.00, subtotal says 890.00","Due 2026-11-14 is before invoice date 2026-11-24"], bad:[0,1],
+   p:["The lines add up to RM 870.00, but the subtotal says RM 890.00","The due date (2026-11-14) is before the invoice date (2026-11-24)"]},
+  {file:"12_scan_without_text.pdf", sup:"(no readable text)", no:"", total:"–", st:"hand",
+   math:["The PDF has no text layer (probably a scan)","Nothing is guessed: a person reads it"], bad:[0],
+   p:["The PDF has no readable text (probably a scan). Read it by hand or run OCR first."]},
+];
+const OK_SUMS = {"01_office_supplies.pdf":1901.88,"02_kitchen_goods.pdf":1391.28,"03_catering.pdf":1060.00,"10_small_shop_no_sst.pdf":295.00};
+const LABEL = {ok:"OK", check:"Need a check", hand:"Read by hand"};
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+let token = 0;
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const rm = n => "RM " + n.toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function drawRows(){
+  $("rows").innerHTML = INV.map((v,i) => `<tr id="r${i}"><td>${esc(v.sup)}<span class="file">${esc(v.file)}${v.no ? " · " + esc(v.no) : ""}</span></td>
+    <td class="num">${esc(v.total)}</td><td><span class="pill"></span><span class="why"></span></td></tr>`).join("");
+}
+function bump(kind){
+  const b = $("c-"+kind); b.textContent = +b.textContent + 1;
+  b.parentElement.classList.remove("bump"); void b.offsetWidth; b.parentElement.classList.add("bump");
+}
+function stage(n, state){ const s = $("s"+n); s.classList.remove("active","done"); if (state) s.classList.add(state); }
+function showMaths(v){
+  $("maths").innerHTML = `<div class="lbl">Recalculation · ${esc(v.file)}</div>` + v.math.map((m,i) =>
+    `<div class="line ${(v.bad||[]).includes(i) ? "bad" : (v.st === "ok" && i === v.math.length-1 ? "good" : "")}">${esc(m)}</div>`).join("");
+}
+function reset(){
+  token++;
+  drawRows(); $("problems").innerHTML = "";
+  ["ok","check","hand"].forEach(k => $("c-"+k).textContent = 0);
+  $("okTotal").textContent = rm(0);
+  $("maths").innerHTML = '<div class="lbl">Recalculation</div><div class="line">Waiting…</div>';
+  [...$("sheets").children].forEach(s => s.classList.remove("on"));
+  [1,2,3,4].forEach(n => stage(n, null));
+  $("play").disabled = false;
+  $("status").textContent = "Ready. 12 PDF invoices are waiting in the folder.";
+}
+
+async function run(){
+  const my = ++token, alive = () => my === token;
+  $("play").disabled = true;
+
+  $("status").textContent = "Reading the text out of each PDF…"; stage(1, "active");
+  for (let i = 0; i < INV.length; i++){ await wait(110); if (!alive()) return; $("r"+i).classList.add("show"); }
+  await wait(400); stage(1, "done");
+
+  $("status").textContent = "Finding supplier, invoice no., dates, lines, SST and total…"; stage(2, "active");
+  await wait(1200); if (!alive()) return; stage(2, "done");
+
+  $("status").textContent = "Checking every sum with exact decimal maths…"; stage(3, "active");
+  let okSum = 0;
+  for (let i = 0; i < INV.length; i++){
+    if (!alive()) return;
+    const v = INV[i], tr = $("r"+i);
+    tr.classList.add("scan"); showMaths(v); await wait(v.st === "ok" ? 650 : 1000); if (!alive()) return;
+    const pill = tr.querySelector(".pill"), why = tr.querySelector(".why");
+    pill.className = "pill " + v.st; pill.textContent = LABEL[v.st];
+    why.textContent = v.p.length ? (v.p.length > 1 ? v.p.length + " problems" : "1 problem") : "";
+    requestAnimationFrame(() => { pill.classList.add("show"); why.classList.add("show"); });
+    bump(v.st);
+    if (v.st === "ok"){ okSum += OK_SUMS[v.file]; $("okTotal").textContent = rm(okSum); }
+    for (const p of v.p){
+      const li = document.createElement("li"); if (v.st === "hand") li.className = "hand";
+      li.innerHTML = `<b>${esc(v.file.replace(".pdf",""))}</b>: ${esc(p)}`;
+      $("problems").prepend(li);
+    }
+    tr.classList.remove("scan");
+  }
+  await wait(300); stage(3, "done");
+
+  $("status").textContent = "Writing the Excel report…"; stage(4, "active");
+  for (const s of $("sheets").children){ await wait(260); if (!alive()) return; s.classList.add("on"); }
+  await wait(300); stage(4, "done");
+  $("status").textContent = "Done: 4 OK (RM 4,648.16), 7 need a check, 1 read by hand. 9 problems, each with a reason.";
+}
+
+$("play").onclick = run;
+$("reset").onclick = reset;
+reset();
+</script>
+</body>
+</html>
